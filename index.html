@@ -1,0 +1,595 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>SketchPad — pointer-aligned drawing with Fill</title>
+  <style>
+    :root{
+      --bg: #0f1724;
+      --panel: #0b1220;
+      --accent: #06b6d4;
+      --muted: #9ca3af;
+      --glass: rgba(255,255,255,0.03);
+      --shadow: rgba(2,6,23,0.6);
+    }
+    html,body{
+      height:100%;
+      margin:0;
+      font-family:Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+      background:
+        linear-gradient(180deg, rgba(6,182,212,0.03) 0%, transparent 40%),
+        var(--bg);
+      color:#e6eef6;
+      -webkit-font-smoothing:antialiased;
+      -moz-osx-font-smoothing:grayscale;
+    }
+    .app {
+      display:grid;
+      grid-template-columns: 300px 1fr;
+      gap:18px;
+      height:100vh;
+      padding:18px;
+      box-sizing:border-box;
+    }
+    .toolbar {
+      background: linear-gradient(180deg, rgba(255,255,255,0.02), transparent 60%), var(--panel);
+      border-radius:12px;
+      padding:14px;
+      box-shadow: 0 6px 18px var(--shadow);
+      display:flex;
+      flex-direction:column;
+      gap:12px;
+      min-width:260px;
+    }
+    .brand { display:flex; gap:12px; align-items:center; }
+    .logo {
+      width:44px;height:44px;border-radius:8px;background:linear-gradient(135deg,var(--accent),#7c3aed);
+      display:grid;place-items:center;font-weight:700;color:#07263a;
+      box-shadow: 0 6px 18px rgba(7,22,36,0.5);
+    }
+    h1{ font-size:16px;margin:0 }
+    p.lead{ margin:0;color:var(--muted);font-size:13px }
+    .tools { display:flex;flex-wrap:wrap;gap:8px; }
+    .btn {
+      background:var(--glass); color:inherit; border:1px solid rgba(255,255,255,0.03);
+      padding:8px 10px;border-radius:8px; display:inline-flex;align-items:center;gap:8px;
+      cursor:pointer; transition:transform .08s ease, box-shadow .08s; user-select:none;
+    }
+    .btn:active{ transform:translateY(1px); }
+    .btn.active{
+      background: linear-gradient(90deg, rgba(255,255,255,0.035), rgba(255,255,255,0.02));
+      box-shadow: 0 6px 16px rgba(2,6,23,0.55), inset 0 -1px 0 rgba(255,255,255,0.02);
+      border-color: rgba(255,255,255,0.06);
+    }
+    .row { display:flex;gap:8px;align-items:center;flex-wrap:wrap; }
+    label{ font-size:13px;color:var(--muted) }
+    input[type="range"]{ width:140px; }
+    .spacer { flex:1; }
+    .stage {
+      border-radius:12px;
+      background: linear-gradient(180deg, rgba(255,255,255,0.01), transparent 40%), #07101b;
+      padding:12px;
+      box-shadow: 0 8px 30px rgba(2,6,23,0.6);
+      display:flex;flex-direction:column;height:100%;
+    }
+    .canvas-wrap {
+      position:relative; flex:1; border-radius:8px; overflow:hidden;
+      background: repeating-conic-gradient(#0a1b2a 0% 1.8%, transparent 1.8% 12%);
+      display:grid; place-items:center;
+    }
+    canvas { display:block; background:transparent; touch-action: none; }
+    .topbar { display:flex;align-items:center;gap:12px;margin-bottom:8px; }
+    .meta { color:var(--muted); font-size:13px; margin-left:auto; }
+    footer { margin-top:8px;color:var(--muted);font-size:13px;display:flex;gap:8px;align-items:center; }
+    @media (max-width:900px){
+      .app{ grid-template-columns: 1fr; padding:12px; }
+      .toolbar{ order:2; flex-direction:row; overflow:auto; min-width:0; gap:6px; padding:8px; border-radius:10px;}
+      .stage{ order:1; }
+    }
+    .hint{ font-size:12px;color:var(--muted) }
+    .input-file { display:none; }
+  </style>
+</head>
+<body>
+  <div class="app" id="app">
+    <aside class="toolbar" aria-label="Tools">
+      <div class="brand">
+        <div class="logo">S</div>
+        <div>
+          <h1>SketchPad</h1>
+          <p class="lead">Draw, save and export — pointer aligned</p>
+        </div>
+      </div>
+
+      <div>
+        <label>Tools</label>
+        <div class="tools" role="toolbar" aria-label="Drawing tools">
+          <button class="btn active" data-tool="brush">Brush</button>
+          <button class="btn" data-tool="eraser">Eraser</button>
+          <button class="btn" data-tool="line">Line</button>
+          <button class="btn" data-tool="rect">Rect</button>
+          <button class="btn" data-tool="circle">Circle</button>
+          <button class="btn" data-tool="picker">Color Pick</button>
+          <button class="btn" data-tool="fill" id="tool-fill">Fill</button>
+        </div>
+      </div>
+
+      <div class="row">
+        <label for="color">Color</label>
+        <input type="color" id="color" value="#06b6d4" title="Choose color"/>
+        <div class="spacer"></div>
+      </div>
+
+      <div class="row">
+        <label for="size">Size</label>
+        <input type="range" id="size" min="1" max="60" value="6" />
+        <span id="size-val">6</span> px
+      </div>
+
+      <div class="row">
+        <label><input type="checkbox" id="fill"/> Fill shapes</label>
+      </div>
+
+      <div class="row">
+        <button class="btn" id="undo">Undo</button>
+        <button class="btn" id="redo">Redo</button>
+        <button class="btn" id="clear">Clear</button>
+      </div>
+
+      <div class="row">
+        <button class="btn" id="save">Save PNG</button>
+        <label class="btn" for="upload">Background</label>
+        <input id="upload" class="input-file" type="file" accept="image/*"/>
+      </div>
+
+      <footer>
+        <div class="hint">Tip: press B brush, E eraser, L line, R rect, C circle, P pick, F fill</div>
+      </footer>
+    </aside>
+
+    <main class="stage">
+      <div class="topbar">
+        <div class="hint">Canvas</div>
+        <div class="meta" id="meta">1000 × 600</div>
+      </div>
+
+      <div class="canvas-wrap" id="canvas-wrap" aria-label="Drawing canvas">
+        <canvas id="canvas"></canvas>
+        <canvas id="overlay" style="position:absolute;left:0;top:0;"></canvas>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    (function(){
+      const canvas = document.getElementById('canvas');
+      const overlay = document.getElementById('overlay');
+      const wrap = document.getElementById('canvas-wrap');
+      const ctx = canvas.getContext('2d');
+      const octx = overlay.getContext('2d');
+
+      // UI
+      const colorEl = document.getElementById('color');
+      const sizeEl = document.getElementById('size');
+      const sizeVal = document.getElementById('size-val');
+      const fillEl = document.getElementById('fill');
+      const meta = document.getElementById('meta');
+
+      const toolButtons = document.querySelectorAll('[data-tool]');
+      const btnUndo = document.getElementById('undo');
+      const btnRedo = document.getElementById('redo');
+      const btnClear = document.getElementById('clear');
+      const btnSave = document.getElementById('save');
+      const upload = document.getElementById('upload');
+
+      let tool = 'brush';
+      let color = colorEl.value;
+      let size = Number(sizeEl.value);
+      let fillShapes = !!fillEl.checked;
+
+      let isDrawing = false;
+      let lastX=0, lastY=0;
+      let startX=0, startY=0;
+
+      // history
+      const history = [];
+      let historyPos = -1;
+      const MAX_HISTORY = 60;
+      function pushHistory(){
+        try {
+          const data = canvas.toDataURL('image/png');
+          if (historyPos < history.length - 1) history.splice(historyPos+1);
+          history.push(data);
+          historyPos = history.length - 1;
+          if (history.length > MAX_HISTORY) history.shift(), historyPos--;
+        } catch(e){ console.warn(e) }
+        updateUndoButtons();
+      }
+      function restoreFromDataUrl(dataUrl){
+        const img = new Image();
+        img.onload = () => {
+          ctx.save();
+          ctx.setTransform(1,0,0,1,0,0);
+          ctx.clearRect(0,0,canvas.width,canvas.height);
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          ctx.restore();
+        };
+        img.src = dataUrl;
+      }
+      function undo(){ if (historyPos > 0) { historyPos--; restoreFromDataUrl(history[historyPos]); } else if (historyPos === 0) { historyPos = -1; ctx.clearRect(0,0,canvas.width,canvas.height); } updateUndoButtons(); }
+      function redo(){ if (historyPos < history.length-1) { historyPos++; restoreFromDataUrl(history[historyPos]); } updateUndoButtons(); }
+      function updateUndoButtons(){ btnUndo.disabled = historyPos <= 0; btnRedo.disabled = historyPos >= history.length - 1; }
+
+      // Resize and set transform so that drawing coordinates use CSS pixels (pointer coords match mouse)
+      function resizeCanvases(){
+        const rect = wrap.getBoundingClientRect();
+        const cssW = Math.max(300, Math.floor(rect.width));
+        const cssH = Math.max(200, Math.floor(rect.height));
+        const dpr = Math.max(1, window.devicePixelRatio || 1);
+
+        // Save current drawing
+        const imgData = canvas.toDataURL();
+
+        [canvas, overlay].forEach(c => {
+          c.width = Math.floor(cssW * dpr);   // backing pixels
+          c.height = Math.floor(cssH * dpr);
+          c.style.width = cssW + 'px';        // css pixels
+          c.style.height = cssH + 'px';
+          const cctx = c.getContext('2d');
+          // map CSS coordinates to backing pixels automatically:
+          cctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          cctx.imageSmoothingEnabled = true;
+        });
+
+        // restore previous drawing into backing pixels (use identity transform)
+        const img = new Image();
+        img.onload = () => {
+          ctx.save();
+          ctx.setTransform(1,0,0,1,0,0);
+          ctx.clearRect(0,0,canvas.width,canvas.height);
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          ctx.restore();
+        };
+        img.src = imgData;
+
+        meta.textContent = `${cssW} × ${cssH}`;
+      }
+
+      // init
+      resizeCanvases();
+      window.addEventListener('resize', resizeCanvases);
+
+      // tools UI
+      toolButtons.forEach(b => {
+        b.addEventListener('click', () => {
+          toolButtons.forEach(x => x.classList.remove('active'));
+          b.classList.add('active');
+          tool = b.dataset.tool;
+        });
+      });
+      colorEl.addEventListener('input', e => color = e.target.value);
+      sizeEl.addEventListener('input', e => { size = +e.target.value; sizeVal.textContent = size; });
+      fillEl.addEventListener('change', e => fillShapes = e.target.checked);
+
+      btnUndo.addEventListener('click', undo);
+      btnRedo.addEventListener('click', redo);
+      // clear handler
+      btnClear.addEventListener('click', () => {
+        if (!confirm('Clear the canvas?')) return;
+        [ctx, octx].forEach(cctx => {
+          cctx.save();
+          cctx.setTransform(1,0,0,1,0,0);
+          cctx.clearRect(0, 0, canvas.width, canvas.height);
+          cctx.restore();
+        });
+        ctx.globalCompositeOperation = 'source-over';
+        history.length = 0;
+        historyPos = -1;
+        pushHistory();
+      });
+
+      btnSave.addEventListener('click', () => {
+        const link = document.createElement('a');
+        link.download = 'sketch.png';
+        const tmp = document.createElement('canvas');
+        tmp.width = canvas.width;
+        tmp.height = canvas.height;
+        const tctx = tmp.getContext('2d');
+        tctx.drawImage(canvas, 0, 0);
+        link.href = tmp.toDataURL('image/png');
+        link.click();
+      });
+
+      upload.addEventListener('change', (ev) => {
+        const f = ev.target.files && ev.target.files[0];
+        if (!f) return;
+        const url = URL.createObjectURL(f);
+        const img = new Image();
+        img.onload = () => {
+          const cw = canvas.width;
+          const ch = canvas.height;
+          const aspect = img.width / img.height;
+          let dw = cw, dh = ch;
+          if (cw / ch > aspect) { dw = ch * aspect; }
+          else { dh = cw / aspect; }
+          const dx = Math.round((cw - dw) / 2);
+          const dy = Math.round((ch - dh) / 2);
+
+          ctx.save();
+          ctx.setTransform(1,0,0,1,0,0);
+          ctx.globalCompositeOperation = 'destination-over';
+          ctx.drawImage(img, dx, dy, dw, dh);
+          ctx.restore();
+
+          pushHistory();
+          URL.revokeObjectURL(url);
+        };
+        img.src = url;
+      });
+
+      // --- POINTER COORDS: return CSS pixels so they match mouse position visually ---
+      function getPointerPos(e, target){
+        const rect = target.getBoundingClientRect();
+        let clientX, clientY;
+        if (e.touches && e.touches.length){
+          clientX = e.touches[0].clientX;
+          clientY = e.touches[0].clientY;
+        } else {
+          clientX = e.clientX;
+          clientY = e.clientY;
+        }
+        return {
+          x: clientX - rect.left,
+          y: clientY - rect.top
+        };
+      }
+
+      // --- Flood fill implementation (scanline) ---
+      function hexToRgba(hex){
+        const h = hex.replace('#','');
+        const r = parseInt(h.slice(0,2),16);
+        const g = parseInt(h.slice(2,4),16);
+        const b = parseInt(h.slice(4,6),16);
+        return [r,g,b,255];
+      }
+
+      function colorMatches(data, offset, tr, tg, tb, ta){
+        return data[offset] === tr && data[offset+1] === tg && data[offset+2] === tb && data[offset+3] === ta;
+      }
+
+      // scanline flood fill on imageData (backing-pixel coordinates)
+      function floodFill(imageData, startX, startY, fillR, fillG, fillB, fillA){
+        const {data, width, height} = imageData;
+        if (startX < 0 || startX >= width || startY < 0 || startY >= height) return;
+        const startOffset = (startY * width + startX) * 4;
+        const targetR = data[startOffset];
+        const targetG = data[startOffset+1];
+        const targetB = data[startOffset+2];
+        const targetA = data[startOffset+3];
+
+        // if clicked color already same as fill color, nothing to do
+        if (targetR === fillR && targetG === fillG && targetB === fillB && targetA === fillA) return;
+
+        const stack = [];
+        stack.push([startX, startY]);
+
+        while (stack.length) {
+          const [x, y] = stack.pop();
+          let curX = x;
+          let offset = (y * width + curX) * 4;
+
+          // move left while matching target
+          while (curX >= 0 && colorMatches(data, offset, targetR, targetG, targetB, targetA)) {
+            curX--;
+            offset -= 4;
+          }
+          curX++;
+          offset += 4;
+
+          let reachUp = false;
+          let reachDown = false;
+
+          // move right filling and checking spawns above/below
+          for (; curX < width && colorMatches(data, offset, targetR, targetG, targetB, targetA); curX++, offset += 4) {
+            // set pixel to fill color
+            data[offset] = fillR;
+            data[offset+1] = fillG;
+            data[offset+2] = fillB;
+            data[offset+3] = fillA;
+
+            const nx = curX;
+            const ny = y;
+
+            // check above
+            if (ny > 0) {
+              const offAbove = ((ny - 1) * width + nx) * 4;
+              if (!reachUp && colorMatches(data, offAbove, targetR, targetG, targetB, targetA)) {
+                stack.push([nx, ny - 1]);
+                reachUp = true;
+              } else if (reachUp && !colorMatches(data, offAbove, targetR, targetG, targetB, targetA)) {
+                reachUp = false;
+              }
+            }
+
+            // check below
+            if (ny < height - 1) {
+              const offBelow = ((ny + 1) * width + nx) * 4;
+              if (!reachDown && colorMatches(data, offBelow, targetR, targetG, targetB, targetA)) {
+                stack.push([nx, ny + 1]);
+                reachDown = true;
+              } else if (reachDown && !colorMatches(data, offBelow, targetR, targetG, targetB, targetA)) {
+                reachDown = false;
+              }
+            }
+          }
+        }
+      }
+
+      // Drawing functions — contexts are transformed so we can use CSS coords directly.
+      function beginStroke(x,y){
+        isDrawing = true;
+        lastX = x; lastY = y;
+        startX = x; startY = y;
+        if (tool === 'brush' || tool === 'eraser' || tool === 'picker'){
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+        }
+      }
+      function continueStroke(x,y){
+        if (!isDrawing) return;
+        if (tool === 'brush' || tool === 'eraser'){
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          ctx.lineWidth = size; // CSS px; transform scales it for backing pixels
+          if (tool === 'eraser'){
+            ctx.globalCompositeOperation = 'destination-out';
+            ctx.strokeStyle = 'rgba(0,0,0,1)';
+          } else {
+            ctx.globalCompositeOperation = 'source-over';
+            ctx.strokeStyle = color;
+          }
+          ctx.lineTo(x, y);
+          ctx.stroke();
+          lastX = x; lastY = y;
+        } else if (tool === 'line' || tool === 'rect' || tool === 'circle'){
+          octx.clearRect(0,0,overlay.width, overlay.height);
+          octx.lineWidth = size;
+          octx.strokeStyle = color;
+          octx.fillStyle = color;
+          octx.lineCap = 'round';
+          const w = x - startX;
+          const h = y - startY;
+          if (tool === 'line'){
+            octx.beginPath();
+            octx.moveTo(startX, startY);
+            octx.lineTo(x, y);
+            octx.stroke();
+          } else if (tool === 'rect'){
+            if (fillShapes) octx.fillRect(startX, startY, w, h);
+            else octx.strokeRect(startX, startY, w, h);
+          } else if (tool === 'circle'){
+            const cx = startX + w/2;
+            const cy = startY + h/2;
+            const rx = Math.abs(w/2);
+            const ry = Math.abs(h/2);
+            octx.beginPath();
+            octx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI*2);
+            if (fillShapes) octx.fill();
+            else octx.stroke();
+          }
+        } else if (tool === 'picker'){
+          const rect = canvas.getBoundingClientRect();
+          const scaleX = canvas.width / rect.width;
+          const scaleY = canvas.height / rect.height;
+          const px = Math.floor(x * scaleX);
+          const py = Math.floor(y * scaleY);
+          try {
+            const p = ctx.getImageData(px, py, 1,1).data;
+            const picked = rgbToHex(p[0], p[1], p[2]);
+            color = picked;
+            colorEl.value = picked;
+          } catch(e){
+            // ignore (tainted canvas)
+          }
+        }
+      }
+      function endStroke(x,y){
+        if (!isDrawing) return;
+        isDrawing = false;
+        if (tool === 'line' || tool === 'rect' || tool === 'circle'){
+          ctx.save();
+          ctx.globalCompositeOperation = 'source-over';
+          ctx.drawImage(overlay, 0, 0);
+          ctx.restore();
+          octx.clearRect(0,0,overlay.width, overlay.height);
+        }
+        ctx.globalCompositeOperation = 'source-over';
+        pushHistory();
+      }
+
+      // pointer events
+      function pointerDown(e){
+        e.preventDefault();
+        const pos = getPointerPos(e, overlay);
+
+        // If fill tool: perform flood fill immediately (convert to backing pixels)
+        if (tool === 'fill') {
+          const rect = canvas.getBoundingClientRect();
+          const scaleX = canvas.width / rect.width;
+          const scaleY = canvas.height / rect.height;
+          const bx = Math.floor(pos.x * scaleX);
+          const by = Math.floor(pos.y * scaleY);
+
+          try {
+            // get full image data in backing pixels
+            const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+            const [r,g,b,a] = hexToRgba(color);
+            floodFill(imageData, bx, by, r, g, b, a);
+            // write back
+            ctx.putImageData(imageData, 0, 0);
+            pushHistory();
+          } catch (err) {
+            // getImageData may fail on a tainted canvas (cross-origin image). Inform user.
+            alert('Fill failed: canvas is not readable (possibly because of a cross-origin image).');
+            console.error(err);
+          }
+          return;
+        }
+
+        beginStroke(pos.x, pos.y);
+      }
+      function pointerMove(e){
+        if (!isDrawing && tool !== 'picker') return;
+        const pos = getPointerPos(e, overlay);
+        continueStroke(pos.x, pos.y);
+      }
+      function pointerUp(e){
+        if (!isDrawing) return;
+        const pos = getPointerPos(e, overlay);
+        endStroke(pos.x, pos.y);
+      }
+
+      overlay.addEventListener('mousedown', pointerDown);
+      overlay.addEventListener('mousemove', pointerMove);
+      window.addEventListener('mouseup', pointerUp);
+
+      overlay.addEventListener('touchstart', pointerDown, {passive:false});
+      overlay.addEventListener('touchmove', pointerMove, {passive:false});
+      window.addEventListener('touchend', pointerUp);
+
+      // shortcuts
+      window.addEventListener('keydown', (e)=>{
+        if (e.key === 'b' || e.key === 'B') selectTool('brush');
+        if (e.key === 'e' || e.key === 'E') selectTool('eraser');
+        if (e.key === 'l' || e.key === 'L') selectTool('line');
+        if (e.key === 'r' || e.key === 'R') selectTool('rect');
+        if (e.key === 'c' || e.key === 'C') selectTool('circle');
+        if (e.key === 'p' || e.key === 'P') selectTool('picker');
+        if (e.key === 'f' || e.key === 'F') selectTool('fill');
+        if ((e.ctrlKey || e.metaKey) && e.key === 'z') { e.shiftKey ? redo() : undo(); }
+      });
+      function selectTool(name){
+        tool = name;
+        toolButtons.forEach(b => b.classList.toggle('active', b.dataset.tool === name));
+      }
+
+      function rgbToHex(r,g,b){
+        return '#' + [r,g,b].map(x => x.toString(16).padStart(2,'0')).join('');
+      }
+
+      pushHistory();
+      window._sketchpad = { undo, redo, pushHistory };
+
+      // update meta using CSS pixel dimensions
+      function updateMeta(){
+        const rect = wrap.getBoundingClientRect();
+        meta.textContent = `${Math.round(rect.width)} × ${Math.round(rect.height)}`;
+      }
+      updateMeta();
+      new ResizeObserver(updateMeta).observe(wrap);
+
+    })();
+  </script>
+</body>
+</html>
